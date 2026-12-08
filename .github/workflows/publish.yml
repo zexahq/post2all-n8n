@@ -1,4 +1,4 @@
-# Publishes n8n-nodes-post2all to npm when started by hand from the Actions tab.
+# Publishes @post2all/n8n-nodes-post2all to npm when started by hand from the Actions tab.
 #
 # n8n only verifies community nodes published from GitHub Actions with npm provenance.
 # npm authenticates this workflow through Trusted Publishing (OIDC), so no token secret is
@@ -80,8 +80,8 @@ jobs:
       - name: Check the version is not published yet
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if npm view "n8n-nodes-post2all@$VERSION" version >/dev/null 2>&1; then
-            echo "::error::n8n-nodes-post2all@$VERSION is already on npm. Run again with a version bump."
+          if npm view "@post2all/n8n-nodes-post2all@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::@post2all/n8n-nodes-post2all@$VERSION is already on npm. Run again with a version bump."
             exit 1
           fi
 

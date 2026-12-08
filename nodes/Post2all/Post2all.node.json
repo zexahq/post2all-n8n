@@ -1,5 +1,5 @@
 {
-	"node": "n8n-nodes-post2all.post2all",
+	"node": "@post2all/n8n-nodes-post2all.post2all",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Marketing & Content"],
