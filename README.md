@@ -63,7 +63,7 @@ npm test        # builds, then runs the unit tests
 npm run dev     # starts a local n8n with the node loaded
 ```
 
-Releases are published from GitHub Actions with npm provenance (`publish.yml`).
+Releases are published from GitHub Actions with npm provenance: **Actions → Publish to npm → Run workflow**, optionally with a version bump such as `patch` (`publish.yml`).
 
 ## License
 
