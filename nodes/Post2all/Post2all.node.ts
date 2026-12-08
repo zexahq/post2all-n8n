@@ -172,9 +172,34 @@ async function resolveMedia(
 			item = { url: String(entry.url ?? '') };
 		}
 		if (altText) item.altText = altText;
+		const userTags = parseJsonArray(context, entry.userTags, 'People Tags', itemIndex);
+		if (userTags.length > 0) item.userTags = userTags;
 		media.push(item);
 	}
 	return media;
+}
+
+function parseJsonArray(
+	context: Context,
+	value: unknown,
+	fieldName: string,
+	itemIndex: number,
+): Dict[] {
+	if (value === undefined || value === null || value === '') return [];
+	let parsed: unknown = value;
+	if (typeof value === 'string') {
+		try {
+			parsed = JSON.parse(value);
+		} catch {
+			parsed = undefined;
+		}
+	}
+	if (Array.isArray(parsed) && parsed.every((entry) => entry && typeof entry === 'object')) {
+		return parsed as Dict[];
+	}
+	throw new NodeOperationError(context.getNode(), `${fieldName} must be a JSON array of objects`, {
+		itemIndex,
+	});
 }
 
 function toItems(context: Context, data: unknown, itemIndex: number): INodeExecutionData[] {
@@ -299,6 +324,27 @@ export class Post2all implements INodeType {
 							this,
 							'GET',
 							`/accounts/${encodeURIComponent(accountId)}/analytics`,
+							{ qs, profileId },
+						);
+					} else if (operation === 'getPostAnalytics') {
+						const accountId = this.getNodeParameter('accountId', i) as string;
+						const filters = this.getNodeParameter('analyticsOptions', i, {}) as Dict;
+						const qs: Dict = {};
+						for (const key of [
+							'startDate',
+							'endDate',
+							'cursor',
+							'limit',
+							'sortBy',
+							'sortDirection',
+						]) {
+							if (filters[key] !== undefined && filters[key] !== '') qs[key] = filters[key];
+						}
+						if (filters.refresh) qs.refresh = true;
+						data = await post2allApiRequest.call(
+							this,
+							'GET',
+							`/accounts/${encodeURIComponent(accountId)}/analytics/posts`,
 							{ qs, profileId },
 						);
 					} else if (operation === 'disconnect') {
@@ -461,6 +507,19 @@ async function runPostOperation(
 			body: { postAccountId },
 			profileId,
 		});
+	}
+
+	if (operation === 'retryFirstComment' || operation === 'cancelFirstComment') {
+		const postAccountId = encodeURIComponent(
+			context.getNodeParameter('postAccountId', i) as string,
+		);
+		const action = operation === 'retryFirstComment' ? 'retry' : 'cancel';
+		return await post2allApiRequest.call(
+			context,
+			'POST',
+			`/posts/${postId}/targets/${postAccountId}/first-comment/${action}`,
+			{ body: {}, profileId },
+		);
 	}
 
 	if (operation === 'update') {

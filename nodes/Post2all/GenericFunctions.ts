@@ -44,7 +44,8 @@ export async function post2allApiRequest(
 		headers,
 		json: true,
 	};
-	if (options.body && Object.keys(options.body).length > 0) request.body = options.body;
+	// Some endpoints (first-comment retry/cancel) require an empty JSON object, so send `{}` too.
+	if (options.body !== undefined) request.body = options.body;
 	if (options.qs && Object.keys(options.qs).length > 0) request.qs = options.qs;
 
 	try {

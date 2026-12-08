@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-post2all",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "n8n community node for post2all: create, schedule, and publish social media posts, manage accounts, and react to publishing events.",
 	"license": "MIT",
 	"homepage": "https://www.post2all.com",

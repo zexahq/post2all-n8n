@@ -10,6 +10,19 @@ const postStatuses = [
 	'failed',
 ];
 
+const analyticsSortKeys: Array<[string, string]> = [
+	['comments', 'Comments'],
+	['likes', 'Likes'],
+	['publishedAt', 'Published At'],
+	['quotes', 'Quotes'],
+	['reach', 'Reach'],
+	['replies', 'Replies'],
+	['reposts', 'Reposts'],
+	['saves', 'Saves'],
+	['shares', 'Shares'],
+	['views', 'Views'],
+];
+
 const profileOption: INodeProperties = {
 	displayName: 'Profile Name or ID',
 	name: 'profileId',
@@ -89,6 +102,14 @@ const mediaField: INodeProperties = {
 					name: 'mediaId',
 					type: 'string',
 					default: '',
+				},
+				{
+					displayName: 'People Tags (JSON)',
+					name: 'userTags',
+					type: 'json',
+					default: '[]',
+					description:
+						'Instagram only: people to tag, for example [{"username": "post2all", "x": 0.5, "y": 0.4}]. Photos need x and y as 0-1 fractions of the original image; Reels and carousel videos take the username only. Other platforms ignore it.',
 				},
 				{
 					displayName: 'Source',
@@ -184,6 +205,13 @@ export const accountOperations: INodeProperties[] = [
 				description: 'List the connected social accounts',
 			},
 			{
+				name: 'Get Post Analytics',
+				value: 'getPostAnalytics',
+				action: 'Get account post analytics',
+				description:
+					'List the posts of one account with their metrics, including posts published outside post2all where the platform allows it',
+			},
+			{
 				name: 'Get Publishing Options',
 				value: 'getPublishingOptions',
 				action: 'Get publishing options',
@@ -211,7 +239,10 @@ export const accountOperations: INodeProperties[] = [
 		default: '',
 		required: true,
 		displayOptions: {
-			show: { resource: ['account'], operation: ['get', 'getAnalytics', 'disconnect'] },
+			show: {
+				resource: ['account'],
+				operation: ['get', 'getAnalytics', 'getPostAnalytics', 'disconnect'],
+			},
 		},
 		description:
 			'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
@@ -235,8 +266,18 @@ export const accountOperations: INodeProperties[] = [
 		type: 'collection',
 		placeholder: 'Add Option',
 		default: {},
-		displayOptions: { show: { resource: ['account'], operation: ['getAnalytics'] } },
+		displayOptions: {
+			show: { resource: ['account'], operation: ['getAnalytics', 'getPostAnalytics'] },
+		},
 		options: [
+			{
+				displayName: 'Cursor',
+				name: 'cursor',
+				type: 'string',
+				default: '',
+				displayOptions: { show: { '/operation': ['getPostAnalytics'] } },
+				description: 'The pagination.nextCursor value from a previous page',
+			},
 			{
 				displayName: 'End Date',
 				name: 'endDate',
@@ -251,6 +292,34 @@ export const accountOperations: INodeProperties[] = [
 				type: 'boolean',
 				default: false,
 				description: 'Whether to bypass cached analytics and fetch fresh data from the platform',
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 50 },
+				default: 50,
+				displayOptions: { show: { '/operation': ['getPostAnalytics'] } },
+				description: 'Max number of results to return',
+			},
+			{
+				displayName: 'Sort By',
+				name: 'sortBy',
+				type: 'options',
+				default: 'publishedAt',
+				displayOptions: { show: { '/operation': ['getPostAnalytics'] } },
+				options: analyticsSortKeys.map(([value, name]) => ({ name, value })),
+			},
+			{
+				displayName: 'Sort Direction',
+				name: 'sortDirection',
+				type: 'options',
+				default: 'desc',
+				displayOptions: { show: { '/operation': ['getPostAnalytics'] } },
+				options: [
+					{ name: 'Ascending', value: 'asc' },
+					{ name: 'Descending', value: 'desc' },
+				],
 			},
 			{
 				displayName: 'Start Date',
@@ -360,6 +429,12 @@ export const postOperations: INodeProperties[] = [
 				description: 'Stop a scheduled post from publishing',
 			},
 			{
+				name: 'Cancel First Comment',
+				value: 'cancelFirstComment',
+				action: 'Cancel a pending first comment',
+				description: 'Stop a first comment that has not been sent yet. The post is unchanged.',
+			},
+			{
 				name: 'Create',
 				value: 'create',
 				action: 'Create a post',
@@ -403,6 +478,12 @@ export const postOperations: INodeProperties[] = [
 				description: 'Retry the failed targets of a post',
 			},
 			{
+				name: 'Retry First Comment',
+				value: 'retryFirstComment',
+				action: 'Retry a failed first comment',
+				description: 'Send a failed first comment again for one post target',
+			},
+			{
 				name: 'Update',
 				value: 'update',
 				action: 'Update a post',
@@ -427,6 +508,8 @@ export const postOperations: INodeProperties[] = [
 					'delete',
 					'deletePublished',
 					'getAnalytics',
+					'retryFirstComment',
+					'cancelFirstComment',
 				],
 			},
 		},
@@ -437,9 +520,14 @@ export const postOperations: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		displayOptions: { show: { resource: ['post'], operation: ['deletePublished'] } },
+		displayOptions: {
+			show: {
+				resource: ['post'],
+				operation: ['deletePublished', 'retryFirstComment', 'cancelFirstComment'],
+			},
+		},
 		description:
-			"ID of the post target (per-account entry in the post's targets) whose live post should be deleted from the platform",
+			"ID of the post target: the per-account entry in the post's targets, returned by Post → Get",
 	},
 	{
 		displayName: 'Force Refresh',
@@ -545,6 +633,8 @@ export const postOperations: INodeProperties[] = [
 					'delete',
 					'deletePublished',
 					'getAnalytics',
+					'retryFirstComment',
+					'cancelFirstComment',
 				],
 			},
 		},

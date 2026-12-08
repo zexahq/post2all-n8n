@@ -284,3 +284,93 @@ test('new account and post operations call the documented endpoints', async () =
 	assert.equal(`${c.method} ${c.url}`, 'DELETE https://api.example.com/v1/posts/p1/published');
 	assert.deepEqual(c.body, { postAccountId: 'pa_1' });
 });
+
+test('create sends Instagram people tags on a media item', async () => {
+	const { ctx, calls } = fakeContext({
+		params: {
+			resource: 'post',
+			operation: 'create',
+			content: 'Tagged',
+			targets: {},
+			media: {
+				item: [
+					{
+						source: 'id',
+						mediaId: 'med_1',
+						userTags: '[{"username":"post2all","x":0.5,"y":0.25}]',
+					},
+					{ source: 'url', url: 'https://cdn.example.com/b.png', userTags: '[]' },
+				],
+			},
+			deliveryMode: 'draft',
+			scheduledAt: '',
+			options: {},
+		},
+		httpHandler: () => ({ post: { id: 'post_3' } }),
+	});
+	await new Post2all().execute.call(ctx);
+	assert.deepEqual(calls[0].body.media, [
+		{ id: 'med_1', userTags: [{ username: 'post2all', x: 0.5, y: 0.25 }] },
+		{ url: 'https://cdn.example.com/b.png' },
+	]);
+});
+
+test('create rejects people tags that are not a JSON array', async () => {
+	const { ctx } = fakeContext({
+		params: {
+			resource: 'post',
+			operation: 'create',
+			content: 'x',
+			targets: {},
+			media: { item: [{ source: 'id', mediaId: 'med_1', userTags: '{"username":"a"}' }] },
+			deliveryMode: 'draft',
+			scheduledAt: '',
+			options: {},
+		},
+		httpHandler: () => ({}),
+	});
+	await assert.rejects(() => new Post2all().execute.call(ctx), /People Tags must be a JSON array/);
+});
+
+for (const [operation, action] of [
+	['retryFirstComment', 'retry'],
+	['cancelFirstComment', 'cancel'],
+]) {
+	test(`${operation} posts an empty object to the target's first-comment ${action} endpoint`, async () => {
+		const { ctx, calls } = fakeContext({
+			params: { resource: 'post', operation, postId: 'post_1', postAccountId: 'pa_1', options: {} },
+			httpHandler: () => ({ success: true }),
+		});
+		const result = await new Post2all().execute.call(ctx);
+		assert.equal(result[0][0].json.success, true);
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(
+			calls[0].url,
+			`https://api.example.com/v1/posts/post_1/targets/pa_1/first-comment/${action}`,
+		);
+		assert.deepEqual(calls[0].body, {});
+	});
+}
+
+test('account post analytics passes paging and sorting options', async () => {
+	const { ctx, calls } = fakeContext({
+		params: {
+			resource: 'account',
+			operation: 'getPostAnalytics',
+			accountId: 'acc_li',
+			analyticsOptions: {
+				limit: 25,
+				sortBy: 'views',
+				sortDirection: 'asc',
+				cursor: 'c1',
+				startDate: '',
+			},
+			options: {},
+		},
+		httpHandler: () => ({ posts: [], pagination: { hasMore: false } }),
+	});
+	await new Post2all().execute.call(ctx);
+	assert.equal(calls[0].method, 'GET');
+	assert.equal(calls[0].url, 'https://api.example.com/v1/accounts/acc_li/analytics/posts');
+	assert.deepEqual(calls[0].qs, { cursor: 'c1', limit: 25, sortBy: 'views', sortDirection: 'asc' });
+});
