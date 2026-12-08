@@ -15,10 +15,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version bump (patch, minor, major, or e.g. 1.0.1). Leave blank to publish package.json version unchanged."
+        description: 'Version bump (patch, minor, major, or e.g. 1.0.1). Leave blank to publish package.json version unchanged.'
         required: false
         type: string
-        default: ""
+        default: ''
 
 permissions:
   # Push the version bump commit and tag.
@@ -92,7 +92,7 @@ jobs:
         # RELEASE_MODE lets the package's prepublishOnly guard (n8n-node prerelease) pass.
         run: npm publish --provenance --access public
         env:
-          RELEASE_MODE: "true"
+          RELEASE_MODE: 'true'
 
       - name: Tag the release
         run: |
