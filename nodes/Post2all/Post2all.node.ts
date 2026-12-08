@@ -4,6 +4,7 @@ import {
 	NodeOperationError,
 	type IDataObject,
 	type IExecuteFunctions,
+	type JsonObject,
 	type ILoadOptionsFunctions,
 	type INodeExecutionData,
 	type INodePropertyOptions,
@@ -403,12 +404,13 @@ export class Post2all implements INodeType {
 					returnData.push(...toItems(this, { error: (error as Error).message }, i));
 					continue;
 				}
-				if (error instanceof NodeApiError || error instanceof NodeOperationError) {
+				// Wrapping an existing n8n error hands back the same error, so the described API
+				// message survives; only the item index is added.
+				if (error instanceof NodeApiError) {
 					error.context.itemIndex = i;
-					// Already an n8n error carrying the described API message; rethrow it unchanged.
-					// eslint-disable-next-line @n8n/community-nodes/require-node-api-error
-					throw error;
+					throw new NodeApiError(this.getNode(), error as unknown as JsonObject, { itemIndex: i });
 				}
+				if (error instanceof NodeOperationError) error.context.itemIndex = i;
 				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });
 			}
 		}
