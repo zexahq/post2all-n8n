@@ -374,3 +374,82 @@ test('account post analytics passes paging and sorting options', async () => {
 	assert.equal(calls[0].url, 'https://api.example.com/v1/accounts/acc_li/analytics/posts');
 	assert.deepEqual(calls[0].qs, { cursor: 'c1', limit: 25, sortBy: 'views', sortDirection: 'asc' });
 });
+
+test('get post simplifies by default and returns raw data when Simplify is off', async () => {
+	const post = {
+		id: 'p1',
+		profileId: 'prof',
+		type: 'text',
+		content: 'Hi',
+		status: 'completed',
+		scheduledAt: null,
+		publishedAt: '2026-12-08T10:00:00Z',
+		createdAt: '2026-12-08T09:00:00Z',
+		updatedAt: '2026-12-08T10:00:00Z',
+		mediaCount: 0,
+		targetCount: 1,
+		media: [],
+		targets: [
+			{
+				id: 't1',
+				accountId: 'a1',
+				platform: 'x',
+				username: 'u',
+				status: 'published',
+				settings: {},
+				avatarUrl: 'z',
+			},
+		],
+	};
+	let run = fakeContext({
+		params: { resource: 'post', operation: 'get', postId: 'p1', options: {} },
+		httpHandler: () => ({ post }),
+	});
+	let result = await new Post2all().execute.call(run.ctx);
+	assert.ok(Object.keys(result[0][0].json).length <= 10);
+	assert.equal('updatedAt' in result[0][0].json, false);
+	assert.equal('settings' in result[0][0].json.targets[0], false);
+
+	run = fakeContext({
+		params: { resource: 'post', operation: 'get', postId: 'p1', simplify: false, options: {} },
+		httpHandler: () => ({ post }),
+	});
+	result = await new Post2all().execute.call(run.ctx);
+	assert.deepEqual(result[0][0].json, post);
+});
+
+test('delete post returns deleted: true', async () => {
+	const { ctx } = fakeContext({
+		params: { resource: 'post', operation: 'delete', postId: 'p1', options: {} },
+		httpHandler: () => ({ success: true }),
+	});
+	const result = await new Post2all().execute.call(ctx);
+	assert.deepEqual(result[0][0].json, { deleted: true });
+});
+
+test('post search lists recent posts with a snippet and pages on', async () => {
+	const calls = [];
+	const ctx = {
+		getCurrentNodeParameter: () => undefined,
+		getCredentials: async () => ({ apiKey: 'k' }),
+		getNode: () => ({ name: 'post2all' }),
+		helpers: {
+			httpRequestWithAuthentication: async (_c, request) => {
+				calls.push(request);
+				return {
+					posts: [
+						{ id: 'p1', content: 'Launch day is here', status: 'scheduled' },
+						{ id: 'p2', content: '', status: 'draft' },
+					],
+					pagination: { hasMore: true },
+				};
+			},
+		},
+	};
+	const result = await new Post2all().methods.listSearch.searchPosts.call(ctx, 'launch', '2');
+	assert.deepEqual(result, {
+		results: [{ name: 'Launch day is here · scheduled', value: 'p1' }],
+		paginationToken: '3',
+	});
+	assert.deepEqual(calls[0].qs, { page: 2, limit: 50 });
+});

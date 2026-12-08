@@ -139,7 +139,7 @@ const mediaField: INodeProperties = {
 					name: 'url',
 					type: 'string',
 					default: '',
-					placeholder: 'https://cdn.example.com/image.png',
+					placeholder: 'e.g. https://example.com/image.png',
 				},
 			],
 		},
@@ -183,13 +183,13 @@ export const accountOperations: INodeProperties[] = [
 			{
 				name: 'Disconnect',
 				value: 'disconnect',
-				action: 'Disconnect an account',
+				action: 'Disconnect account',
 				description: 'Disconnect a connected social account from post2all',
 			},
 			{
 				name: 'Get',
 				value: 'get',
-				action: 'Get an account',
+				action: 'Get account',
 				description: 'Get one connected account',
 			},
 			{
@@ -232,20 +232,31 @@ export const accountOperations: INodeProperties[] = [
 		],
 	},
 	{
-		displayName: 'Account Name or ID',
+		displayName: 'Account',
 		name: 'accountId',
-		type: 'options',
-		typeOptions: { loadOptionsMethod: 'getAccounts' },
-		default: '',
+		type: 'resourceLocator',
+		default: { mode: 'list', value: '' },
 		required: true,
+		modes: [
+			{
+				displayName: 'From List',
+				name: 'list',
+				type: 'list',
+				typeOptions: { searchListMethod: 'searchAccounts', searchable: true },
+			},
+			{
+				displayName: 'By ID',
+				name: 'id',
+				type: 'string',
+				placeholder: 'e.g. acc_123',
+			},
+		],
 		displayOptions: {
 			show: {
 				resource: ['account'],
 				operation: ['get', 'getAnalytics', 'getPostAnalytics', 'disconnect'],
 			},
 		},
-		description:
-			'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 	},
 	{
 		displayName: 'Account Names or IDs',
@@ -283,7 +294,7 @@ export const accountOperations: INodeProperties[] = [
 				name: 'endDate',
 				type: 'string',
 				default: '',
-				placeholder: '2026-10-31',
+				placeholder: 'e.g. 2026-10-31',
 				description: 'Last day of the range as YYYY-MM-DD (UTC). Defaults to today.',
 			},
 			{
@@ -326,11 +337,19 @@ export const accountOperations: INodeProperties[] = [
 				name: 'startDate',
 				type: 'string',
 				default: '',
-				placeholder: '2026-10-01',
+				placeholder: 'e.g. 2026-10-01',
 				description:
 					'First day of the range as YYYY-MM-DD (UTC). Defaults to the recent default range.',
 			},
 		],
+	},
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: true,
+		displayOptions: { show: { resource: ['account'], operation: ['get', 'getAll'] } },
+		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 	{
 		displayName: 'Options',
@@ -361,7 +380,7 @@ export const mediaOperations: INodeProperties[] = [
 			{
 				name: 'Upload From URL',
 				value: 'uploadFromUrl',
-				action: 'Upload media from a URL',
+				action: 'Upload media from URL',
 				description: 'Import a public HTTPS file into post2all storage',
 			},
 		],
@@ -372,7 +391,7 @@ export const mediaOperations: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		placeholder: 'https://cdn.example.com/video.mp4',
+		placeholder: 'e.g. https://example.com/video.mp4',
 		displayOptions: { show: { resource: ['media'], operation: ['uploadFromUrl'] } },
 	},
 	{
@@ -425,38 +444,38 @@ export const postOperations: INodeProperties[] = [
 			{
 				name: 'Cancel',
 				value: 'cancel',
-				action: 'Cancel a scheduled post',
+				action: 'Cancel scheduled post',
 				description: 'Stop a scheduled post from publishing',
 			},
 			{
 				name: 'Cancel First Comment',
 				value: 'cancelFirstComment',
-				action: 'Cancel a pending first comment',
+				action: 'Cancel pending first comment',
 				description: 'Stop a first comment that has not been sent yet. The post is unchanged.',
 			},
 			{
 				name: 'Create',
 				value: 'create',
-				action: 'Create a post',
+				action: 'Create post',
 				description: 'Create a draft, schedule a post, or publish now',
 			},
 			{
 				name: 'Delete',
 				value: 'delete',
-				action: 'Delete a post',
+				action: 'Delete post',
 				description: 'Delete a post from post2all',
 			},
 			{
 				name: 'Delete Published',
 				value: 'deletePublished',
-				action: 'Delete a published post from the platform',
+				action: 'Delete published post from platform',
 				description:
 					'Delete the live post on one platform target. Only available for platforms where deletion is supported.',
 			},
 			{
 				name: 'Get',
 				value: 'get',
-				action: 'Get a post',
+				action: 'Get post',
 				description: 'Get a post with its per-account publishing status',
 			},
 			{
@@ -474,29 +493,43 @@ export const postOperations: INodeProperties[] = [
 			{
 				name: 'Retry',
 				value: 'retry',
-				action: 'Retry a failed post',
+				action: 'Retry failed post',
 				description: 'Retry the failed targets of a post',
 			},
 			{
 				name: 'Retry First Comment',
 				value: 'retryFirstComment',
-				action: 'Retry a failed first comment',
+				action: 'Retry failed first comment',
 				description: 'Send a failed first comment again for one post target',
 			},
 			{
 				name: 'Update',
 				value: 'update',
-				action: 'Update a post',
+				action: 'Update post',
 				description: 'Change the content, schedule, targets, or media',
 			},
 		],
 	},
 	{
-		displayName: 'Post ID',
+		displayName: 'Post',
 		name: 'postId',
-		type: 'string',
-		default: '',
+		type: 'resourceLocator',
+		default: { mode: 'list', value: '' },
 		required: true,
+		modes: [
+			{
+				displayName: 'From List',
+				name: 'list',
+				type: 'list',
+				typeOptions: { searchListMethod: 'searchPosts', searchable: true },
+			},
+			{
+				displayName: 'By ID',
+				name: 'id',
+				type: 'string',
+				placeholder: 'e.g. post_123',
+			},
+		],
 		displayOptions: {
 			show: {
 				resource: ['post'],
@@ -639,6 +672,15 @@ export const postOperations: INodeProperties[] = [
 			},
 		},
 		options: [profileOption],
+	},
+
+	{
+		displayName: 'Simplify',
+		name: 'simplify',
+		type: 'boolean',
+		default: true,
+		displayOptions: { show: { resource: ['post'], operation: ['get', 'getAll'] } },
+		description: 'Whether to return a simplified version of the response instead of the raw data',
 	},
 
 	// ─── Retry ───────────────────────────────────────────────────────────────

@@ -36,7 +36,7 @@ API requests are limited per workspace per minute and shared by all of its keys 
 | Media    | Upload From URL, Upload From Binary                                                                                              |
 | Profile  | Get Many                                                                                                                         |
 
-Every operation can be limited to one profile of the workspace under **Options → Profile**.
+Every operation can be limited to one profile of the workspace under **Options → Profile**. Accounts and posts can be picked from a searchable list or entered by ID. **Get** and **Get Many** return a simplified record by default; turn off **Simplify** for the full API response.
 
 ### Create a post
 

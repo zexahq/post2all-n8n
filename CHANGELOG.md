@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 (2026-12-08)
+
+- Accounts and posts are picked from a searchable list or entered by ID (resource locators).
+- **Get** and **Get Many** for posts and accounts return a simplified record by default (at most 10 fields, targets reduced to their outcome). Turn off **Simplify** for the full API response.
+- **Post → Delete** returns `{ "deleted": true }`.
+- Action names, placeholders, and the account-not-found message follow n8n's UX guidelines.
+
+## 1.0.2 (2026-12-08)
+
+- Errors are wrapped in n8n error types so the n8n package scan passes. Published from GitHub Actions with provenance.
+
 ## 1.0.0 (2026-12-08)
 
 First public release.

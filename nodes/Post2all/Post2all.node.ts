@@ -7,6 +7,7 @@ import {
 	type JsonObject,
 	type ILoadOptionsFunctions,
 	type INodeExecutionData,
+	type INodeListSearchResult,
 	type INodePropertyOptions,
 	type INodeType,
 	type INodeTypeDescription,
@@ -91,7 +92,11 @@ async function resolveTargets(
 			throw new NodeOperationError(
 				context.getNode(),
 				`Account ${accountId || '(empty)'} was not found in this workspace${profileId ? ' profile' : ''}`,
-				{ itemIndex },
+				{
+					itemIndex,
+					description:
+						'Pick the account from the list, or check that the ID belongs to this workspace and to the profile selected under Options',
+				},
 			);
 		}
 		return {
@@ -203,6 +208,60 @@ function parseJsonArray(
 	});
 }
 
+/** At most 10 fields, most useful first, with targets flattened to their outcome. */
+function simplifyPost(post: Dict): Dict {
+	return {
+		id: post.id,
+		status: post.status,
+		content: post.content,
+		type: post.type,
+		scheduledAt: post.scheduledAt,
+		publishedAt: post.publishedAt,
+		createdAt: post.createdAt,
+		mediaCount: post.mediaCount,
+		profileId: post.profileId,
+		targets: asArray<Dict>(post.targets).map((target) => ({
+			id: target.id,
+			accountId: target.accountId,
+			platform: target.platform,
+			username: target.username,
+			status: target.status,
+			platformPostUrl: target.platformPostUrl,
+			error: target.error,
+		})),
+	};
+}
+
+function simplifyAccount(account: Dict): Dict {
+	return {
+		id: account.id,
+		platform: account.platform,
+		username: account.username,
+		displayName: account.displayName,
+		status: account.status,
+		profileId: account.profileId,
+		connectionType: account.connectionType,
+		lastError: account.lastError,
+		createdAt: account.createdAt,
+	};
+}
+
+function selectedProfileId(context: ILoadOptionsFunctions): string | undefined {
+	try {
+		const selected = context.getCurrentNodeParameter('options.profileId');
+		if (typeof selected === 'string' && selected) return selected;
+	} catch {
+		// parameter path may not exist (e.g. inside a fixedCollection); fall back to workspace
+	}
+	return undefined;
+}
+
+function accountLabel(account: Dict): string {
+	const handle = account.username ? ` · @${String(account.username)}` : '';
+	const name = String(account.displayName || account.username || account.platformAccountId);
+	return `${name} (${String(account.platform)}${handle})`;
+}
+
 function toItems(context: Context, data: unknown, itemIndex: number): INodeExecutionData[] {
 	return context.helpers.constructExecutionMetaData(
 		context.helpers.returnJsonArray(data as Dict | Dict[]),
@@ -253,24 +312,53 @@ export class Post2all implements INodeType {
 	};
 
 	methods = {
+		listSearch: {
+			async searchAccounts(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				const response = await post2allApiRequest.call(this, 'GET', '/accounts', {
+					profileId: selectedProfileId(this),
+				});
+				const needle = (filter ?? '').trim().toLowerCase();
+				const results = asArray<Dict>(response.accounts)
+					.map((account) => ({ name: accountLabel(account), value: String(account.id) }))
+					.filter((entry) => !needle || entry.name.toLowerCase().includes(needle));
+				return { results };
+			},
+			async searchPosts(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+				paginationToken?: string,
+			): Promise<INodeListSearchResult> {
+				const page = Number(paginationToken) || 1;
+				const response = await post2allApiRequest.call(this, 'GET', '/posts', {
+					qs: { page, limit: 50 },
+					profileId: selectedProfileId(this),
+				});
+				const needle = (filter ?? '').trim().toLowerCase();
+				const results = asArray<Dict>(response.posts)
+					.map((post) => {
+						const text = String(post.content ?? '')
+							.replace(/\s+/g, ' ')
+							.trim();
+						const snippet = text.length > 60 ? `${text.slice(0, 57)}...` : text || '(no text)';
+						return { name: `${snippet} · ${String(post.status)}`, value: String(post.id) };
+					})
+					.filter((entry) => !needle || entry.name.toLowerCase().includes(needle));
+				const hasMore = Boolean((response.pagination as Dict | undefined)?.hasMore);
+				return { results, paginationToken: hasMore ? String(page + 1) : undefined };
+			},
+		},
 		loadOptions: {
 			async getAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				let profileId: string | undefined;
-				try {
-					const selected = this.getCurrentNodeParameter('options.profileId');
-					if (typeof selected === 'string' && selected) profileId = selected;
-				} catch {
-					// parameter path may not exist (e.g. inside a fixedCollection); fall back to workspace
-				}
-				const response = await post2allApiRequest.call(this, 'GET', '/accounts', { profileId });
-				return asArray<Dict>(response.accounts).map((account) => {
-					const handle = account.username ? ` · @${String(account.username)}` : '';
-					const name = String(account.displayName || account.username || account.platformAccountId);
-					return {
-						name: `${name} (${String(account.platform)}${handle})`,
-						value: String(account.id),
-					};
+				const response = await post2allApiRequest.call(this, 'GET', '/accounts', {
+					profileId: selectedProfileId(this),
 				});
+				return asArray<Dict>(response.accounts).map((account) => ({
+					name: accountLabel(account),
+					value: String(account.id),
+				}));
 			},
 			async getProfiles(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const response = await post2allApiRequest.call(this, 'GET', '/profiles');
@@ -302,20 +390,28 @@ export class Post2all implements INodeType {
 						const response = await post2allApiRequest.call(this, 'GET', '/accounts', {
 							profileId,
 						});
-						data = response.accounts;
+						data = asArray<Dict>(response.accounts);
+						if (this.getNodeParameter('simplify', i, true)) {
+							data = (data as Dict[]).map(simplifyAccount);
+						}
 					} else if (operation === 'get') {
-						const accountId = this.getNodeParameter('accountId', i) as string;
+						const accountId = this.getNodeParameter('accountId', i, '', {
+							extractValue: true,
+						}) as string;
 						const response = await post2allApiRequest.call(
 							this,
 							'GET',
 							`/accounts/${encodeURIComponent(accountId)}`,
 							{ profileId },
 						);
-						data = response.account ?? response;
+						data = (response.account as Dict | undefined) ?? response;
+						if (this.getNodeParameter('simplify', i, true)) data = simplifyAccount(data as Dict);
 					} else if (operation === 'listPlatforms') {
 						data = await post2allApiRequest.call(this, 'GET', '/accounts/platforms', { profileId });
 					} else if (operation === 'getAnalytics') {
-						const accountId = this.getNodeParameter('accountId', i) as string;
+						const accountId = this.getNodeParameter('accountId', i, '', {
+							extractValue: true,
+						}) as string;
 						const filters = this.getNodeParameter('analyticsOptions', i, {}) as Dict;
 						const qs: Dict = {};
 						if (filters.startDate) qs.startDate = filters.startDate;
@@ -328,7 +424,9 @@ export class Post2all implements INodeType {
 							{ qs, profileId },
 						);
 					} else if (operation === 'getPostAnalytics') {
-						const accountId = this.getNodeParameter('accountId', i) as string;
+						const accountId = this.getNodeParameter('accountId', i, '', {
+							extractValue: true,
+						}) as string;
 						const filters = this.getNodeParameter('analyticsOptions', i, {}) as Dict;
 						const qs: Dict = {};
 						for (const key of [
@@ -349,7 +447,9 @@ export class Post2all implements INodeType {
 							{ qs, profileId },
 						);
 					} else if (operation === 'disconnect') {
-						const accountId = this.getNodeParameter('accountId', i) as string;
+						const accountId = this.getNodeParameter('accountId', i, '', {
+							extractValue: true,
+						}) as string;
 						data = await post2allApiRequest.call(
 							this,
 							'DELETE',
@@ -483,16 +583,20 @@ async function runPostOperation(
 			if (!returnAll || !hasMore) break;
 			page += 1;
 		}
-		return returnAll ? posts : posts.slice(0, limit);
+		const selected = returnAll ? posts : posts.slice(0, limit);
+		return context.getNodeParameter('simplify', i, true) ? selected.map(simplifyPost) : selected;
 	}
 
-	const postId = encodeURIComponent(context.getNodeParameter('postId', i) as string);
+	const postId = encodeURIComponent(
+		context.getNodeParameter('postId', i, '', { extractValue: true }) as string,
+	);
 
 	if (operation === 'get') {
 		const response = await post2allApiRequest.call(context, 'GET', `/posts/${postId}`, {
 			profileId,
 		});
-		return response.post ?? response;
+		const post = (response.post as Dict | undefined) ?? response;
+		return context.getNodeParameter('simplify', i, true) ? simplifyPost(post) : post;
 	}
 
 	if (operation === 'getAnalytics') {
@@ -568,8 +672,6 @@ async function runPostOperation(
 		return response.post ?? response;
 	}
 
-	const response = await post2allApiRequest.call(context, 'DELETE', `/posts/${postId}`, {
-		profileId,
-	});
-	return response;
+	await post2allApiRequest.call(context, 'DELETE', `/posts/${postId}`, { profileId });
+	return { deleted: true };
 }
